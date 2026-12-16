@@ -237,13 +237,18 @@
 
       // ---------- 圣诞树粒子 ----------
       var H = 6.4, bottomY = -3.2, topY = 3.2, R = 2.7;
-      function profileRadius(t) { // t: 0 底(宽) -> 1 顶(尖)，更饱满的轮廓
-        var cone = R * Math.pow(1 - t, 0.85);
-        var wave = 1 + 0.22 * Math.sin(Math.PI * 8 * t);
-        return cone * wave;
+      var LAYERS = 6;
+      function profileRadius(t) { // t: 0 底(宽) -> 1 顶(尖)，分层枝叶
+        var l = t * LAYERS;
+        var k = Math.min(Math.floor(l), LAYERS - 1);
+        var f = l - k;                       // 0=该层下沿(最宽) 1=该层顶端(收窄)
+        var Rk = R * (1 - k * 0.04);         // 每层基部半径，向上略收
+        var r = Rk * (1 - 0.55 * f);         // 层内锥形
+        r += Rk * 0.16 * Math.exp(-f * 5);   // 下沿下垂唇边（枝梢）
+        return r;
       }
 
-      var TREE_COUNT = 6000;
+      var TREE_COUNT = 9000;
       var treePos = new Float32Array(TREE_COUNT * 3);
       var treeCol = new Float32Array(TREE_COUNT * 3);
       var cTree = new THREE.Color();
@@ -255,8 +260,8 @@
         treePos[i * 3]     = Math.cos(th) * r;
         treePos[i * 3 + 1] = y;
         treePos[i * 3 + 2] = Math.sin(th) * r;
-        // 紫色渐变：底部深紫/品红 -> 顶部亮品红/粉紫（匹配参考图）
-        cTree.setHSL(rand(0.78, 0.86), rand(0.55, 0.95), rand(0.12, 0.24) + t * 0.38);
+        // 绿色渐变：底部深绿 -> 顶部亮绿，贴近真实松针
+        cTree.setHSL(rand(0.32, 0.38), rand(0.42, 0.62), rand(0.10, 0.18) + t * 0.26);
         treeCol[i * 3] = cTree.r; treeCol[i * 3 + 1] = cTree.g; treeCol[i * 3 + 2] = cTree.b;
       }
       var treeGeo = new THREE.BufferGeometry();
@@ -268,10 +273,10 @@
       }));
 
       // ---------- 装饰彩球 ----------
-      var ORN_COUNT = 320;
+      var ORN_COUNT = 420;
       var ornPos = new Float32Array(ORN_COUNT * 3);
       var ornCol = new Float32Array(ORN_COUNT * 3);
-      var palette = ['#e070e0', '#c040c8', '#ff6ad5', '#a848a8', '#f090f0', '#d050d8', '#ff8ae8', '#9030a0'];
+      var palette = ['#ffd54a', '#ff4545', '#3a8dff', '#eaf2ff', '#ff9d3b', '#ff6b6b', '#ffe08a', '#ffffff'];
       var cOrn = new THREE.Color();
       for (var j = 0; j < ORN_COUNT; j++) {
         var tt = Math.random();
@@ -293,18 +298,19 @@
       }));
 
       // ---------- 树干 ----------
-      var TRUNK_COUNT = 160, tk = 0;
+      var TRUNK_COUNT = 280;
       var trunkPos = new Float32Array(TRUNK_COUNT * 3);
       var trunkCol = new Float32Array(TRUNK_COUNT * 3);
       var cTrunk = new THREE.Color();
       for (var k = 0; k < TRUNK_COUNT; k++) {
-        var ty = bottomY - rand(0.15, 0.9);
-        var tr = rand(0.06, 0.5);
+        var ty = bottomY - rand(0.05, 1.05);
+        var tt = (ty - (bottomY - 1.05)) / 1.05;   // 0=地面 1=树底
+        var tr = (0.13 + tt * 0.2) * (1 + 0.3 * Math.pow(1 - tt, 2.2)) * Math.pow(Math.random(), 0.5);
         var ta = Math.random() * Math.PI * 2;
         trunkPos[k * 3] = Math.cos(ta) * tr;
         trunkPos[k * 3 + 1] = ty;
         trunkPos[k * 3 + 2] = Math.sin(ta) * tr;
-        cTrunk.setHSL(0.07, rand(0.5, 0.7), rand(0.18, 0.3));
+        cTrunk.setHSL(0.075, rand(0.35, 0.55), rand(0.08, 0.15));
         trunkCol[k * 3] = cTrunk.r; trunkCol[k * 3 + 1] = cTrunk.g; trunkCol[k * 3 + 2] = cTrunk.b;
       }
       var trunkGeo = new THREE.BufferGeometry();
@@ -315,43 +321,82 @@
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
       }));
 
+      // ---------- 枝头积雪 ----------
+      var SNOW_TIP = 1500;
+      var snowPos = new Float32Array(SNOW_TIP * 3);
+      var snowCol = new Float32Array(SNOW_TIP * 3);
+      var cSnow = new THREE.Color();
+      var si = 0;
+      for (var sk = 0; sk < LAYERS; sk++) {
+        var sRk = R * (1 - sk * 0.04);
+        var per = Math.round(SNOW_TIP / LAYERS);
+        for (var sn = 0; sn < per && si < SNOW_TIP; sn++) {
+          var sf = Math.pow(Math.random(), 2.2) * 0.4;   // 集中在每层下沿
+          var st = (sk + sf) / LAYERS;
+          var sy = bottomY + st * H;
+          var sr = sRk * (0.5 + 0.45 * Math.random());   // 落在枝面，不悬空
+          var sa = Math.random() * Math.PI * 2;
+          snowPos[si * 3] = Math.cos(sa) * sr;
+          snowPos[si * 3 + 1] = sy + 0.02;
+          snowPos[si * 3 + 2] = Math.sin(sa) * sr;
+          cSnow.set(Math.random() < 0.85 ? '#ffffff' : '#d8ecff');
+          snowCol[si * 3] = cSnow.r; snowCol[si * 3 + 1] = cSnow.g; snowCol[si * 3 + 2] = cSnow.b;
+          si++;
+        }
+      }
+      var snowGeo = new THREE.BufferGeometry();
+      snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+      snowGeo.setAttribute('color', new THREE.BufferAttribute(snowCol, 3));
+      var snowPts = new THREE.Points(snowGeo, new THREE.PointsMaterial({
+        size: 0.09, map: dotTex, vertexColors: true,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+      }));
+
       // ---------- 树顶星星 ----------
       var star = new THREE.Group();
-      star.position.set(0, topY + 0.25, 0);
-      // 五角星轮廓粒子
-      var STAR_COUNT = 90;
+      star.position.set(0, topY + 0.3, 0);
+      // 实心五角星粒子
+      var STAR_COUNT = 480;
       var starPos = new Float32Array(STAR_COUNT * 3);
       var starCol = new Float32Array(STAR_COUNT * 3);
       var cStar = new THREE.Color();
-      var outer = 0.55, inner = 0.24;
+      var outer = 0.62, inner = 0.26;
+      var starVerts = [];
+      for (var sv = 0; sv < 10; sv++) {
+        var sang = -Math.PI / 2 + sv * Math.PI / 5;
+        var srad = (sv % 2 === 0) ? outer : inner;
+        starVerts.push([Math.cos(sang) * srad, Math.sin(sang) * srad]);
+      }
       for (var s = 0; s < STAR_COUNT; s++) {
-        var seg = s / STAR_COUNT * Math.PI * 2;
-        var rad = (s % 2 === 0) ? outer : inner;
-        var px = Math.cos(seg - Math.PI / 2) * rad;
-        var py = Math.sin(seg - Math.PI / 2) * rad;
-        starPos[s * 3] = px; starPos[s * 3 + 1] = py; starPos[s * 3 + 2] = 0;
-        cStar.set(s % 2 === 0 ? '#ffffff' : '#ff8ae0');
+        var vi = (Math.random() * 10) | 0;
+        var vj = (vi + 1) % 10;
+        var u = Math.random();
+        var bx = starVerts[vi][0] + (starVerts[vj][0] - starVerts[vi][0]) * u;
+        var by = starVerts[vi][1] + (starVerts[vj][1] - starVerts[vi][1]) * u;
+        var sc = Math.pow(Math.random(), 0.72);
+        starPos[s * 3] = bx * sc; starPos[s * 3 + 1] = by * sc; starPos[s * 3 + 2] = 0;
+        cStar.set(Math.random() < 0.75 ? '#fff3c4' : '#ffd54a');
         starCol[s * 3] = cStar.r; starCol[s * 3 + 1] = cStar.g; starCol[s * 3 + 2] = cStar.b;
       }
       var starGeo = new THREE.BufferGeometry();
       starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
       starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
       star.add(new THREE.Points(starGeo, new THREE.PointsMaterial({
-        size: 0.11, map: dotTex, vertexColors: true,
+        size: 0.09, map: dotTex, vertexColors: true,
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
       })));
       // 星芒光晕
       var glowTex = circleTexture();
       var starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: glowTex, color: 0xff7ad0, transparent: true,
-        blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9
+        map: glowTex, color: 0xffd54a, transparent: true,
+        blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.95
       }));
-      starGlow.scale.set(2.6, 2.6, 1);
+      starGlow.scale.set(3.0, 3.0, 1);
       star.add(starGlow);
 
       // ---------- 组装树组 ----------
       var treeGroup = new THREE.Group();
-      treeGroup.add(treePts); treeGroup.add(ornPts); treeGroup.add(trunkPts); treeGroup.add(star);
+      treeGroup.add(treePts); treeGroup.add(ornPts); treeGroup.add(snowPts); treeGroup.add(trunkPts); treeGroup.add(star);
       scene.add(treeGroup);
 
       // ---------- 树下礼物盒 ----------
@@ -433,14 +478,30 @@
       }));
       treeGroup.add(lightPts);
 
-      // 背景紫色光晕，衬托整棵树更绚丽
+      // 背景冷色光晕，衬托整棵树更绚丽
       var halo = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: circleTexture(), color: 0xa040c0, transparent: true,
-        blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.32
+        map: circleTexture(), color: 0x2a3b52, transparent: true,
+        blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3
       }));
       halo.scale.set(18, 18, 1);
       halo.position.set(0, 0.4, -7);
       scene.add(halo);
+
+      // ---------- 背景星空 ----------
+      var STARFIELD = 260;
+      var skyPos = new Float32Array(STARFIELD * 3);
+      for (var sk2 = 0; sk2 < STARFIELD; sk2++) {
+        skyPos[sk2 * 3] = rand(-14, 14);
+        skyPos[sk2 * 3 + 1] = rand(-6, 10);
+        skyPos[sk2 * 3 + 2] = rand(-16, -8);
+      }
+      var skyGeo = new THREE.BufferGeometry();
+      skyGeo.setAttribute('position', new THREE.BufferAttribute(skyPos, 3));
+      var skyPts = new THREE.Points(skyGeo, new THREE.PointsMaterial({
+        size: 0.06, map: dotTex, color: 0xffffff,
+        transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending
+      }));
+      scene.add(skyPts);
 
       // ---------- 地面雪堆 ----------
       var SNOWBASE = 500;
